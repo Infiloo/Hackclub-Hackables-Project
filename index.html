@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <title>Can an AI agent build my app?</title>
+    <style>
+      body {
+        font-family: sans-serif;
+        max-width: 640px;
+        margin: 40px auto;
+        padding: 0 16px;
+        line-height: 1.5;
+        color: #222;
+        background: white;
+      }
+      .bar {
+        height: 30px;
+        background: #c8742c;
+        border-radius: 15px;
+      }
+      .bar.blue {
+        background: #4a7fb5;
+      }
+      .box {
+        display: inline-block;
+        width: 40px;
+        height: 40px;
+        background: #f6c945;
+        border: 3px solid #c8742c;
+        margin-right: 6px;
+        text-align: center;
+        line-height: 36px;
+        font-weight: bold;
+      }
+      input[type="range"] {
+        width: 100%;
+      }
+      button {
+        font-size: 16px;
+        padding: 8px 16px;
+        cursor: pointer;
+      }
+      #log {
+        font-family: monospace;
+        background: #f4f4f4;
+        padding: 12px;
+        min-height: 40px;
+        white-space: pre-wrap;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Can an AI agent build my app?</h1>
+
+    <p>
+      You ask an AI agent to build a small app on your PC. The agent plans it,
+      writes code, runs it, and hopes it works. If something breaks, it gets
+      another try. Will it finish the app?
+    </p>
+
+    <p>Make a guess first, then play with the sliders.</p>
+
+    <h2>1. One attempt works this often</h2>
+    <input type="range" id="step" min="10" max="90" value="40">
+    <p>Chance one attempt works: <span id="stepLabel">40</span>%</p>
+
+    <h2>2. The agent gets this many attempts</h2>
+    <input type="range" id="tries" min="1" max="10" value="3">
+    <p>Attempts: <span id="triesLabel">3</span></p>
+
+    <h2>Chance the app gets finished</h2>
+
+    <p>Agent never sees the error messages (each try is a fresh gamble):</p>
+    <div class="bar" id="blindBar" style="width: 78px"></div>
+    <p><span id="blindLabel">78</span>%</p>
+
+    <p>Agent reads the error messages (each failure teaches it something):</p>
+    <div class="bar blue" id="smartBar" style="width: 120px"></div>
+    <p><span id="smartLabel">81</span>%</p>
+
+    <h2 id="verdict">Feedback decides the game.</h2>
+
+    <h2>Watch the agent try</h2>
+    <p>Each yellow box is one attempt.</p>
+    <div id="boxes"></div>
+    <p><button id="run">Let the agent try</button></p>
+    <div id="log">Press the button to start the agent.</div>
+
+    <h2>What is going on here?</h2>
+    <p>
+      An agent that works with your PC is a loop: think, write code, run it,
+      read the result, repeat. The important part is the last step. An agent
+      that can see errors can fix them. An agent that cannot see errors just
+      tries the same thing again.
+    </p>
+    <p>
+      Without feedback, the chance to finish in n attempts is
+      1 - (1 - p)^n, where p is the chance one attempt works. With feedback,
+      every failure raises the next attempt's chance by 15 points (up to 95%),
+      because the agent knows what went wrong.
+    </p>
+
+    <script>
+      const step = document.getElementById("step");
+      const tries = document.getElementById("tries");
+      const stepLabel = document.getElementById("stepLabel");
+      const triesLabel = document.getElementById("triesLabel");
+      const blindBar = document.getElementById("blindBar");
+      const smartBar = document.getElementById("smartBar");
+      const blindLabel = document.getElementById("blindLabel");
+      const smartLabel = document.getElementById("smartLabel");
+      const verdict = document.getElementById("verdict");
+      const boxes = document.getElementById("boxes");
+      const log = document.getElementById("log");
+      const run = document.getElementById("run");
+
+      function blindChance(p, n) {
+        return 1 - Math.pow(1 - p, n);
+      }
+
+      function smartChance(p, n) {
+        let fail = 1;
+        for (let i = 0; i < n; i++) {
+          const attempt = Math.min(0.95, p + 0.15 * i);
+          fail = fail * (1 - attempt);
+        }
+        return 1 - fail;
+      }
+
+      function update() {
+        const p = step.value / 100;
+        const n = Number(tries.value);
+        stepLabel.textContent = step.value;
+        triesLabel.textContent = n;
+
+        const blind = blindChance(p, n);
+        const smart = smartChance(p, n);
+        blindLabel.textContent = Math.round(blind * 100);
+        smartLabel.textContent = Math.round(smart * 100);
+        blindBar.style.width = blind * 300 + "px";
+        smartBar.style.width = smart * 300 + "px";
+
+        if (n === 1) {
+          verdict.textContent = "With one attempt feedback cannot help. Give the agent more tries.";
+        } else if (Math.round(smart * 100) > Math.round(blind * 100)) {
+          verdict.textContent = "Seeing errors makes the agent more likely to finish.";
+        } else {
+          verdict.textContent = "Feedback makes no difference here.";
+        }
+      }
+
+      step.addEventListener("input", update);
+      tries.addEventListener("input", update);
+      update();
+
+      run.addEventListener("click", () => {
+        const p = step.value / 100;
+        const n = Number(tries.value);
+        let finished = false;
+        let lines = [];
+        boxes.innerHTML = "";
+        for (let i = 0; i < n; i++) {
+          const chance = Math.min(0.95, p + 0.15 * i);
+          const worked = Math.random() < chance;
+          const box = document.createElement("div");
+          box.className = "box";
+          box.textContent = worked ? "OK" : "X";
+          boxes.appendChild(box);
+          if (worked) {
+            lines.push("Attempt " + (i + 1) + ": app works. Done!");
+            finished = true;
+            break;
+          } else if (i < n - 1) {
+            lines.push("Attempt " + (i + 1) + ": error. Agent reads it and fixes something.");
+          } else {
+            lines.push("Attempt " + (i + 1) + ": error. Out of attempts. Agent gives up.");
+          }
+        }
+        if (finished) {
+          log.textContent = lines.join("\n") + "\nFinished after " + lines.length + " attempt(s).";
+        } else {
+          log.textContent = lines.join("\n") + "\nThe app is not finished.";
+        }
+      });
+    </script>
+  </body>
+                                                        </html>
